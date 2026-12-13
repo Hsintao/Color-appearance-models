@@ -18,6 +18,7 @@ cleanup() {
 trap cleanup EXIT
 
 "$python_bin" -m mkdocs build --strict -d site
+"$python_bin" scripts/generate_book_toc.py site
 
 book_pdf="${BOOK_PDF:-$repo_root/output/pdf/色貌模型-中文整书版.pdf}"
 if [[ -f "$book_pdf" ]]; then

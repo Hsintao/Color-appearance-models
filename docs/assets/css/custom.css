@@ -128,3 +128,59 @@ mjx-container[display="true"] {
     max-width: 100%;
     height: auto;
 }
+
+/* Left sidebar integrated & expandable H2 outline */
+.cam-nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+}
+
+.cam-nav-row > a.md-nav__link {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.cam-toc-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    margin-right: 0.35rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.2rem;
+    background: transparent;
+    color: var(--md-default-fg-color--light);
+    cursor: pointer;
+    transition: transform 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.cam-toc-toggle:hover {
+    color: var(--md-accent-fg-color);
+    background-color: rgba(0, 0, 0, 0.05);
+}
+
+.cam-toc-toggle[aria-expanded="true"] svg {
+    transform: rotate(90deg);
+}
+
+.cam-subtoc {
+    margin-left: 0.4rem;
+    padding-left: 0.65rem;
+    border-left: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.cam-subtoc .md-nav__link,
+.md-nav--primary .md-nav--secondary .md-nav__link {
+    font-size: 0.66rem;
+    margin-top: 0.38rem;
+}
+
+/* Hide redundant "目录" heading inside the left integrated TOC */
+.md-nav--primary .md-nav--secondary > .md-nav__title {
+    display: none;
+}

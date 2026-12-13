@@ -43,16 +43,19 @@ theme:
     - navigation.top
     - navigation.footer
     - toc.follow
+    - toc.integrate
     - search.suggest
     - search.highlight
 
 extra_javascript:
   - js/mathjax-config.js
   - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js
+  - js/sidebar-toc.js
 
 markdown_extensions:
   - toc:
       permalink: true
+      toc_depth: 2
   - pymdownx.arithmatex:
       generic: true
 
