@@ -1,3 +1,56 @@
+/* Custom book typography: English/Latin in Times New Roman, Chinese in 华文中宋 (STZhongsong).
+   Exclude Chinese punctuation (·, —, ‘’, “”, …) from BookLatin so they render in STZhongsong. */
+@font-face {
+    font-family: "BookLatin";
+    src: local("Times New Roman"), local("TimesNewRomanPSMT");
+    font-weight: 100 500;
+    font-style: normal;
+    unicode-range: U+0000-00B6, U+00B8-024F, U+0370-03FF, U+2010-2013, U+2030-206F, U+2100-22FF;
+}
+
+@font-face {
+    font-family: "BookLatin";
+    src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT");
+    font-weight: 600 900;
+    font-style: normal;
+    unicode-range: U+0000-00B6, U+00B8-024F, U+0370-03FF, U+2010-2013, U+2030-206F, U+2100-22FF;
+}
+
+@font-face {
+    font-family: "BookLatin";
+    src: local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT");
+    font-weight: 100 500;
+    font-style: italic;
+    unicode-range: U+0000-00B6, U+00B8-024F, U+0370-03FF, U+2010-2013, U+2030-206F, U+2100-22FF;
+}
+
+@font-face {
+    font-family: "BookLatin";
+    src: local("Times New Roman Bold Italic"), local("TimesNewRomanPS-BoldItalicMT");
+    font-weight: 600 900;
+    font-style: italic;
+    unicode-range: U+0000-00B6, U+00B8-024F, U+0370-03FF, U+2010-2013, U+2030-206F, U+2100-22FF;
+}
+
+:root {
+    --md-text-font: "BookLatin", "STZhongsong", "华文中宋", "Songti SC", "Noto Serif CJK SC", "SimSun", "Times New Roman", serif;
+    --md-text-font-family: "BookLatin", "STZhongsong", "华文中宋", "Songti SC", "Noto Serif CJK SC", "SimSun", "Times New Roman", serif;
+}
+
+body,
+input,
+.md-typeset {
+    font-family: "BookLatin", "STZhongsong", "华文中宋", "Songti SC", "Noto Serif CJK SC", "SimSun", "Times New Roman", serif;
+    font-synthesis: weight style;
+}
+
+@media print {
+    .md-typeset > hr:last-child,
+    .md-typeset .headerlink {
+        display: none;
+    }
+}
+
 /* MathJax v3: the page loads mathjax@3 (tex-chtml.js), whose display container
    is <mjx-container>, not the v2 .MathJax_Display. Keep display equations
    centered, and give over-wide equations a horizontal scrollbar within the

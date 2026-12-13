@@ -5,7 +5,7 @@
 
 ## 整书版
 
-[下载《色貌模型》中文整书版 PDF](/book/pdf/色貌模型-中文整书版.pdf)
+[下载《色貌模型》中文整书版 PDF（华文中宋 + Times New Roman 排版）](https://github.com/Hsintao/Color-appearance-models/releases/latest/download/Color-Appearance-Models-zh.pdf)
 
 ## 分章版
 

@@ -90,14 +90,17 @@ def local_target(root: Path, page: Path, raw: str) -> Path | None:
     parts = urlsplit(raw)
     if parts.scheme or parts.netloc or not parts.path:
         return None
-    if parts.path == "/book" or parts.path == "/book/":
-        return root / "index.html"
-    if parts.path.startswith("/book/"):
-        target_url = unquote(parts.path.removeprefix("/book/")).lstrip("/")
-        target = root / target_url
-        if raw.endswith("/") or target.is_dir():
-            target = target / "index.html"
-        return target
+    for prefix in ("/book", "/Color-appearance-models"):
+        if parts.path == prefix or parts.path == f"{prefix}/":
+            return root / "index.html"
+        if parts.path.startswith(f"{prefix}/"):
+            target_url = unquote(parts.path.removeprefix(f"{prefix}/")).lstrip("/")
+            if target_url in ("", "."):
+                return root / "index.html"
+            target = root / target_url
+            if raw.endswith("/") or target.is_dir():
+                target = target / "index.html"
+            return target
     parent = page.relative_to(root).parent
     page_url = "/" if parent == Path(".") else f"/{parent.as_posix()}/"
     target_url = unquote(urljoin(page_url, parts.path)).lstrip("/")

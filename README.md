@@ -2,10 +2,11 @@
 
 这是 Mark D. Fairchild《Color Appearance Models》第三版的中文学习版，面向颜色科学、成像、ISP、显示与视觉科学领域的学生、研究人员和工程师。
 
-- [在线阅读](https://shuweiyue.com/book/)
-- [下载完整 PDF](https://shuweiyue.com/book/pdf/色貌模型-中文整书版.pdf)
-- [GitHub 最新发行版](https://github.com/shuwei666/Color-appearance-models/releases/latest)
-- 当前版本：`v2026.09.24.2`
+- [在线阅读（GitHub Pages）](https://hsintao.github.io/Color-appearance-models/)
+- [下载完整 PDF（华文中宋 + Times New Roman 排版）](https://github.com/Hsintao/Color-appearance-models/releases/latest/download/Color-Appearance-Models-zh.pdf)
+- [GitHub 最新发行版](https://github.com/Hsintao/Color-appearance-models/releases/latest)
+- 原译者站点：[shuweiyue.com/book/](https://shuweiyue.com/book/)
+- 当前版本：`v2026.09.24.2`（中文字体：华文中宋，英文字体：Times New Roman）
 
 ## 关于本译本
 

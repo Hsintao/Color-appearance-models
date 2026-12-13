@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime
@@ -85,12 +86,32 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--font-regular",
         type=Path,
-        default=Path("/System/Library/Fonts/STHeiti Light.ttc"),
+        default=Path("/Users/guoxintao/Library/Fonts/STZHONGS.ttf"),
     )
     parser.add_argument(
         "--font-bold",
         type=Path,
-        default=Path("/System/Library/Fonts/STHeiti Medium.ttc"),
+        default=Path("/Users/guoxintao/Library/Fonts/STZHONGS.ttf"),
+    )
+    parser.add_argument(
+        "--latin-regular",
+        type=Path,
+        default=Path("/System/Library/Fonts/Supplemental/Times New Roman.ttf"),
+    )
+    parser.add_argument(
+        "--latin-bold",
+        type=Path,
+        default=Path("/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf"),
+    )
+    parser.add_argument(
+        "--latin-italic",
+        type=Path,
+        default=Path("/System/Library/Fonts/Supplemental/Times New Roman Italic.ttf"),
+    )
+    parser.add_argument(
+        "--latin-bold-italic",
+        type=Path,
+        default=Path("/System/Library/Fonts/Supplemental/Times New Roman Bold Italic.ttf"),
     )
     parser.add_argument("--source-commit", help="Git commit recorded in the PDF.")
     parser.add_argument("--version", default=BOOK_VERSION, help="Book release version.")
@@ -106,11 +127,30 @@ def git_commit() -> str:
     ).strip()
 
 
-def register_fonts(regular: Path, bold: Path) -> None:
-    if not regular.is_file() or not bold.is_file():
-        raise FileNotFoundError(
-            "Chinese fonts not found; pass --font-regular and --font-bold."
-        )
+LATIN_RUN_RE = re.compile(
+    r"[A-Za-z0-9_./:@#%&+\-=~'\"()\[\],;!?]+(?:\s+[A-Za-z0-9_./:@#%&+\-=~'\"()\[\],;!?]+)*"
+)
+HTML_TAG_RE = re.compile(r"(<[^>]+>)")
+
+
+def register_fonts(
+    regular: Path,
+    bold: Path,
+    latin_regular: Path,
+    latin_bold: Path,
+    latin_italic: Path,
+    latin_bold_italic: Path,
+) -> None:
+    for label, font_path in [
+        ("Chinese regular", regular),
+        ("Chinese bold", bold),
+        ("Times New Roman regular", latin_regular),
+        ("Times New Roman bold", latin_bold),
+        ("Times New Roman italic", latin_italic),
+        ("Times New Roman bold italic", latin_bold_italic),
+    ]:
+        if not font_path.is_file():
+            raise FileNotFoundError(f"{label} font not found: {font_path}")
     pdfmetrics.registerFont(TTFont("CAM-Light", str(regular)))
     pdfmetrics.registerFont(TTFont("CAM-Medium", str(bold)))
     pdfmetrics.registerFontFamily(
@@ -120,11 +160,94 @@ def register_fonts(regular: Path, bold: Path) -> None:
         italic="CAM-Light",
         boldItalic="CAM-Medium",
     )
+    pdfmetrics.registerFont(TTFont("TNR-Regular", str(latin_regular)))
+    pdfmetrics.registerFont(TTFont("TNR-Bold", str(latin_bold)))
+    pdfmetrics.registerFont(TTFont("TNR-Italic", str(latin_italic)))
+    pdfmetrics.registerFont(TTFont("TNR-BoldItalic", str(latin_bold_italic)))
+    pdfmetrics.registerFontFamily(
+        "TNR",
+        normal="TNR-Regular",
+        bold="TNR-Bold",
+        italic="TNR-Italic",
+        boldItalic="TNR-BoldItalic",
+    )
+
+
+def split_mixed_runs(text: str) -> list[tuple[bool, str]]:
+    """Split text into (is_latin, segment) runs so Latin uses Times New Roman and CJK uses STZhongsong."""
+    runs: list[tuple[bool, str]] = []
+    pos = 0
+    for match in LATIN_RUN_RE.finditer(text):
+        if match.start() > pos:
+            runs.append((False, text[pos : match.start()]))
+        runs.append((True, match.group(0)))
+        pos = match.end()
+    if pos < len(text):
+        runs.append((False, text[pos:]))
+    return runs
+
+
+def mixed_string_width(
+    text: str, cjk_font: str, latin_font: str, size: float
+) -> float:
+    width = 0.0
+    for is_latin, segment in split_mixed_runs(text):
+        font = latin_font if is_latin else cjk_font
+        width += pdfmetrics.stringWidth(segment, font, size)
+    return width
+
+
+def draw_mixed_string(
+    c: canvas.Canvas,
+    x: float,
+    y: float,
+    text: str,
+    cjk_font: str,
+    latin_font: str,
+    size: float,
+    align: str = "left",
+) -> None:
+    total_width = mixed_string_width(text, cjk_font, latin_font, size)
+    if align == "right":
+        cursor_x = x - total_width
+    elif align == "center":
+        cursor_x = x - total_width / 2.0
+    else:
+        cursor_x = x
+    for is_latin, segment in split_mixed_runs(text):
+        font = latin_font if is_latin else cjk_font
+        c.setFont(font, size)
+        c.drawString(cursor_x, y, segment)
+        cursor_x += pdfmetrics.stringWidth(segment, font, size)
+
+
+def markup_mixed_html(html_text: str) -> str:
+    """Wrap Latin/digit runs inside ReportLab Paragraph markup with Times New Roman font tags."""
+    out: list[str] = []
+    bold_depth = 0
+    for token in HTML_TAG_RE.split(html_text):
+        if not token:
+            continue
+        if token.startswith("<") and token.endswith(">"):
+            lower = token.lower()
+            if lower == "<b>":
+                bold_depth += 1
+            elif lower == "</b>":
+                bold_depth = max(0, bold_depth - 1)
+            out.append(token)
+            continue
+        latin_font = "TNR-Bold" if bold_depth > 0 else "TNR-Regular"
+        for is_latin, segment in split_mixed_runs(token):
+            if is_latin:
+                out.append(f'<font name="{latin_font}">{segment}</font>')
+            else:
+                out.append(segment)
+    return "".join(out)
 
 
 def draw_page_number(c: canvas.Canvas, label: str, color: Color) -> None:
     c.setFillColor(color)
-    c.setFont("Helvetica", 8)
+    c.setFont("TNR-Regular", 8.5)
     c.drawCentredString(PAGE_WIDTH / 2, 0.27 * inch, label)
 
 
@@ -136,7 +259,7 @@ def draw_paragraph(
     width: float,
     style: ParagraphStyle,
 ) -> float:
-    paragraph = Paragraph(text, style)
+    paragraph = Paragraph(markup_mixed_html(text), style)
     _, height = paragraph.wrap(width, PAGE_HEIGHT)
     paragraph.drawOn(c, x, y_top - height)
     return y_top - height
@@ -166,27 +289,38 @@ def draw_cover(
     c.line(68, 686, 210, 686)
 
     c.setFillColor(HexColor("#A9C4D8"))
-    c.setFont("Helvetica-Bold", 9)
+    c.setFont("TNR-Bold", 9.5)
     c.drawString(68, 706, "COLOR SCIENCE · CHINESE READER")
 
     c.setFillColor(HexColor("#FFFFFF"))
     c.setFont("CAM-Medium", 38)
     c.drawString(68, 590, "色貌模型")
-    c.setFont("Helvetica-Bold", 20)
+    c.setFont("TNR-Bold", 20)
     c.drawString(70, 550, "COLOR APPEARANCE MODELS")
 
     c.setFillColor(HexColor("#D8E7F2"))
-    c.setFont("CAM-Light", 13)
-    c.drawString(70, 507, "中文翻译与整理 · 整书 PDF")
+    draw_mixed_string(
+        c, 70, 507, "中文翻译与整理 · 整书 PDF", "CAM-Light", "TNR-Regular", 13
+    )
 
     c.setFillColor(HexColor("#FFFFFF"))
-    c.setFont("CAM-Medium", 12)
-    c.drawString(70, 142, "译者｜岳书威（Dr. Shawn）")
-    c.setFont("CAM-Light", 9)
+    draw_mixed_string(
+        c, 70, 142, "译者｜岳书威（Dr. Shawn）", "CAM-Medium", "TNR-Bold", 12
+    )
     c.setFillColor(HexColor("#A9C4D8"))
+    c.setFont("TNR-Regular", 9.5)
     c.drawString(70, 119, "shuweiyue.com/book/")
-    c.drawRightString(PAGE_WIDTH - 70, 119, f"整书版 · v{version}")
-    c.setFont("Helvetica", 6.5)
+    draw_mixed_string(
+        c,
+        PAGE_WIDTH - 70,
+        119,
+        f"整书版 · v{version}",
+        "CAM-Light",
+        "TNR-Regular",
+        9.5,
+        align="right",
+    )
+    c.setFont("TNR-Regular", 7.5)
     c.drawRightString(PAGE_WIDTH - 70, 96, commit[:12])
 
 
@@ -277,7 +411,7 @@ def draw_contents_page(
     c.setFillColor(ink)
     c.setFont("CAM-Medium", 25)
     c.drawString(68, 704, "目录")
-    c.setFont("Helvetica", 8)
+    c.setFont("TNR-Regular", 8.5)
     c.setFillColor(muted)
     c.drawRightString(PAGE_WIDTH - 68, 708, f"CONTENTS · {part}/2")
     c.setStrokeColor(teal)
@@ -288,24 +422,28 @@ def draw_contents_page(
     for chapter, start_page, page_count in entries:
         number = f"{chapter.number:02d}"
         c.setFillColor(teal)
-        c.setFont("Helvetica-Bold", 9)
+        c.setFont("TNR-Bold", 9.5)
         c.drawString(70, y + 2, number)
         c.setFillColor(ink)
-        c.setFont("CAM-Medium", 12)
-        c.drawString(106, y, chapter.title)
+        draw_mixed_string(
+            c, 106, y, chapter.title, "CAM-Medium", "TNR-Bold", 12
+        )
         c.setFillColor(muted)
-        c.setFont("Helvetica", 8)
+        c.setFont("TNR-Regular", 8.5)
         page_text = str(start_page)
         c.drawRightString(PAGE_WIDTH - 70, y + 1, page_text)
-        title_width = pdfmetrics.stringWidth(chapter.title, "CAM-Medium", 12)
+        title_width = mixed_string_width(
+            chapter.title, "CAM-Medium", "TNR-Bold", 12
+        )
         dots_start = min(430, 116 + title_width)
         c.setStrokeColor(HexColor("#D8E2E8"))
         c.setDash(1, 2)
         c.line(dots_start, y + 3, PAGE_WIDTH - 96, y + 3)
         c.setDash()
         c.setFillColor(muted)
-        c.setFont("CAM-Light", 7)
-        c.drawString(106, y - 15, f"本章 {page_count} 页")
+        draw_mixed_string(
+            c, 106, y - 15, f"本章 {page_count} 页", "CAM-Light", "TNR-Regular", 7.5
+        )
         y -= 48
 
     draw_page_number(c, roman_label, muted)
@@ -345,14 +483,28 @@ def build_overlay(path: Path, chapter_info: list[tuple[Chapter, int, int]]) -> N
             c.line(54, PAGE_HEIGHT - 23, PAGE_WIDTH - 54, PAGE_HEIGHT - 23)
             c.line(54, 28, PAGE_WIDTH - 54, 28)
             c.setFillColor(ink)
-            c.setFont("CAM-Light", 6.8)
             if page_in_chapter % 2 == 0:
+                c.setFont("CAM-Light", 7)
                 c.drawString(58, PAGE_HEIGHT - 18, "色貌模型")
-                c.drawRightString(PAGE_WIDTH - 58, PAGE_HEIGHT - 18, label)
+                draw_mixed_string(
+                    c,
+                    PAGE_WIDTH - 58,
+                    PAGE_HEIGHT - 18,
+                    label,
+                    "CAM-Light",
+                    "TNR-Regular",
+                    7,
+                    align="right",
+                )
             else:
-                c.drawString(58, PAGE_HEIGHT - 18, label)
-                c.drawRightString(PAGE_WIDTH - 58, PAGE_HEIGHT - 18, "COLOR APPEARANCE MODELS")
-            c.setFont("Helvetica", 7.5)
+                draw_mixed_string(
+                    c, 58, PAGE_HEIGHT - 18, label, "CAM-Light", "TNR-Regular", 7
+                )
+                c.setFont("TNR-Regular", 7)
+                c.drawRightString(
+                    PAGE_WIDTH - 58, PAGE_HEIGHT - 18, "COLOR APPEARANCE MODELS"
+                )
+            c.setFont("TNR-Regular", 8)
             c.drawCentredString(PAGE_WIDTH / 2, 16, str(page_number))
             c.showPage()
             page_number += 1
@@ -371,7 +523,14 @@ def main() -> int:
     args = parse_args()
     commit = args.source_commit or git_commit()
     build_date = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
-    register_fonts(args.font_regular, args.font_bold)
+    register_fonts(
+        args.font_regular,
+        args.font_bold,
+        args.latin_regular,
+        args.latin_bold,
+        args.latin_italic,
+        args.latin_bold_italic,
+    )
 
     chapter_readers: list[tuple[Chapter, Path, PdfReader]] = []
     content_page = 1
