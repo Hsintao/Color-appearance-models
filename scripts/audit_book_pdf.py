@@ -82,7 +82,10 @@ def main() -> int:
         errors.append(f"unexpected final page label: {labels[-1:]}")
 
     outlines = flatten_outline(reader.outline)
-    expected_outlines = 3 + len(manifest["chapters"])
+    section_count = sum(
+        len(chapter.get("sections", [])) for chapter in manifest.get("chapters", [])
+    )
+    expected_outlines = 3 + len(manifest["chapters"]) + section_count
     if len(outlines) != expected_outlines:
         errors.append(
             f"expected {expected_outlines} outline entries, found {len(outlines)}"

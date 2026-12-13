@@ -14,6 +14,7 @@ from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
 from pypdf.constants import PageLabelStyle
+from pypdf.generic import Fit
 from reportlab.lib.colors import Color, HexColor
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import letter
@@ -82,6 +83,12 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path("tmp/pdfs/book-build"),
         help="Intermediate PDF directory.",
+    )
+    parser.add_argument(
+        "--book-toc",
+        type=Path,
+        default=Path("site/assets/book-toc.json"),
+        help="JSON mapping chapter paths to H2 section headings and IDs.",
     )
     parser.add_argument(
         "--font-regular",
@@ -532,7 +539,12 @@ def main() -> int:
         args.latin_bold_italic,
     )
 
+    toc_map: dict[str, list[dict[str, str]]] = {}
+    if args.book_toc and args.book_toc.is_file():
+        toc_map = json.loads(args.book_toc.read_text(encoding="utf-8"))
+
     chapter_readers: list[tuple[Chapter, Path, PdfReader]] = []
+    chapter_sections: dict[int, list[tuple[str, int, float | None]]] = {}
     content_page = 1
     chapter_info: list[tuple[Chapter, int, int]] = []
     for chapter in CHAPTERS:
@@ -550,6 +562,20 @@ def main() -> int:
                 raise ValueError(
                     f"Unexpected page size in {path}: {width:.2f} x {height:.2f}"
                 )
+        toc_key = f"{path.stem}/"
+        dests = reader.named_destinations
+        sections: list[tuple[str, int, float | None]] = []
+        for entry in toc_map.get(toc_key, []):
+            dest = dests.get("/" + entry["id"])
+            if dest is None:
+                continue
+            rel_page = reader.get_destination_page_number(dest)
+            if rel_page is None:
+                continue
+            top_val = getattr(dest, "top", None)
+            top_y = float(top_val) if top_val is not None else None
+            sections.append((entry["title"], content_page + rel_page, top_y))
+        chapter_sections[chapter.number] = sections
         chapter_info.append((chapter, content_page, page_count))
         chapter_readers.append((chapter, path, reader))
         content_page += page_count
@@ -594,7 +620,21 @@ def main() -> int:
     writer.add_outline_item("目录", 2)
     for chapter, start_page, _ in chapter_info:
         pdf_index = FRONT_MATTER_PAGES + start_page - 1
-        writer.add_outline_item(f"{chapter.number}. {chapter.title}", pdf_index)
+        sections = chapter_sections.get(chapter.number, [])
+        chapter_bookmark = writer.add_outline_item(
+            f"{chapter.number}. {chapter.title}",
+            pdf_index,
+            is_open=False,
+        )
+        for sec_title, sec_book_page, top_y in sections:
+            sec_pdf_index = FRONT_MATTER_PAGES + sec_book_page - 1
+            fit = Fit.xyz(top=top_y) if top_y is not None else Fit.fit()
+            writer.add_outline_item(
+                sec_title,
+                sec_pdf_index,
+                parent=chapter_bookmark,
+                fit=fit,
+            )
     writer.set_page_label(
         0,
         FRONT_MATTER_PAGES - 1,
@@ -642,6 +682,12 @@ def main() -> int:
                 "start_page": start_page,
                 "pages": page_count,
                 "sha256": sha256(args.chapters_dir / chapter.filename),
+                "sections": [
+                    {"title": sec_title, "page": sec_book_page}
+                    for sec_title, sec_book_page, _ in chapter_sections.get(
+                        chapter.number, []
+                    )
+                ],
             }
             for chapter, start_page, page_count in chapter_info
         ],
